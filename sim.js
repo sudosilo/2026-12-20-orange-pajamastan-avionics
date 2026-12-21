@@ -1,7 +1,7 @@
 /* PAJAMASTAN AVIONICS // sim.js  ORANGE PHONE EDIT v2
    Six degree of freedom flight, landing gear, damage, and the autopilot.
    World axes: x east, y up, z south. Runway runs north, along minus z. */
-import { forces, thrustAt, clamp, RHO0, G, D2R } from './aero.js?v=2';
+import { forces, thrustAt, clamp, RHO0, G, D2R } from './aero.js?v=3';
 export const RW = { half:75, wide:7 };
 const wrap = a => { while (a > Math.PI) a -= 2*Math.PI; while (a < -Math.PI) a += 2*Math.PI; return a; };
 /* ---------- ground: flat field, a clear approach, then desert hills and mesas ---------- */
