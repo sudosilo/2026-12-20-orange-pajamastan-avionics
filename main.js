@@ -1,7 +1,7 @@
 /* PAJAMASTAN AVIONICS // main.js  ORANGE PHONE EDIT v2 : hangar, smoke tunnel, tabs */
-import { FRAMES, KNOBS, build, coeffs, polar, wind, surfaces, at, foil, clamp, D2R, G } from './aero.js?v=2';
-import { makeModel, pose, dispose, hull } from './models.js?v=2';
-import { makeFly } from './fly.js?v=2';
+import { FRAMES, KNOBS, build, coeffs, polar, wind, surfaces, at, foil, clamp, D2R, G } from './aero.js?v=3';
+import { makeModel, pose, dispose, hull, SKINS } from './models.js?v=3';
+import { makeFly } from './fly.js?v=3';
 const $ = id => document.getElementById(id), say = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('pjav.'+k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('pjav.'+k, JSON.stringify(v)); } catch {} } };
 let T; try { T = await import('https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js'); } catch { try { T = await import('https://unpkg.com/three@0.180.0/build/three.module.min.js'); } catch { say($('x-name'), '3D parts did not load'); say($('x-kind'), 'Reload with a better signal. The 2D Lab still works.'); } }
@@ -9,7 +9,8 @@ let T; try { T = await import('https://cdn.jsdelivr.net/npm/three@0.180.0/build/
 /* ---------- airplane state ---------- */
 const KEYS = KNOBS.map(k => k[0]), stock = id => ({ tailK:1, ...(FRAMES.find(f => f.id === id) || FRAMES[0]) });
 const clean = (o) => { const s = stock(o?.id); for (const [k,,a,b] of KNOBS) if (typeof o?.[k] === 'number' && isFinite(o[k])) s[k] = clamp(o[k], a, b); return s; };
-const fromHash = () => { const q = new URLSearchParams(location.hash.slice(1)); if (!q.get('p')) return null; const o = { id:q.get('p') }; for (const k of KEYS) if (q.has(k)) o[k] = +q.get(k); return clean(o); };
+let skin = store.get('skin', 0); if (!SKINS[skin]) skin = 0;
+const fromHash = () => { const q = new URLSearchParams(location.hash.slice(1)); if (!q.get('p')) return null; const o = { id:q.get('p') }; for (const k of KEYS) if (q.has(k)) o[k] = +q.get(k); if (SKINS[+q.get('skin')]) skin = +q.get('skin'); return clean(o); };
 const app = { T, store, spec:fromHash() || clean(store.get('plane', { id:'snoozer' })), M:null, view:'hangar', stage:null };
 const changed = () => { const s = stock(app.spec.id); return KEYS.filter(k => Math.abs(app.spec[k]-s[k]) > 1e-6); };
 app.M = build(app.spec);
@@ -26,6 +27,7 @@ function start() {
   const table = new T.Mesh(new T.RingGeometry(1, 1.025, 72), new T.MeshBasicMaterial({ color:'#e4572e' })); table.rotation.x = -Math.PI/2; S.add(table);
   const rig = new T.Group(); S.add(rig); let model = null, orb = { a:.75, b:.34, d:1, va:0 }, tun = { al:4, be:0, V:15, a:0, e:0, r:0, f:0, smoke:true, bars:true, spin:false }, sweep = 0;
   function rebuild(keep) {
+    const [, col, cl] = SKINS[skin]; app.spec.paint = col || stock(app.spec.id).paint; app.spec.cloth = cl; store.set('skin', skin); [...$('x-skins').children].forEach((b, i) => b.classList.toggle('on', i === skin));   // ORANGE PHONE EDIT v3
     app.M = build(app.spec); if (model) dispose(model); model = makeModel(T, app.M); rig.add(model); store.set('plane', Object.fromEntries([['id', app.spec.id], ...KEYS.map(k => [k, app.spec[k]])]));
     floor.position.y = table.position.y = -app.M.gearH; table.scale.setScalar(Math.max(app.spec.span*.56, app.M.L*.72)); pol = null; dirty = 3; numbers(); if (!keep) knobs(); app.fly?.planeChanged();
   }
@@ -33,6 +35,7 @@ function start() {
   /* ---------- hangar controls ---------- */
   const pick = $('x-pick'); pick.innerHTML = FRAMES.map(f => `<button data-id="${f.id}" style="--c:${f.paint[1]}">${f.name}<small>${f.kind}</small></button>`).join('');
   pick.onclick = e => { const b = e.target.closest('button'); if (b) { app.spec = stock(b.dataset.id); rebuild(); b.scrollIntoView({ block:'nearest', inline:'center', behavior:'smooth' }); } };
+  $('x-skins').innerHTML = SKINS.map((s, i) => `<button data-i="${i}" style="--c:${s[1] ? s[1][1] : '#1f6f8b'}">${s[0]}</button>`).join(''); $('x-skins').onclick = e => { const b = e.target.closest('button'); if (b) { skin = +b.dataset.i; rebuild(true); } };
   const shown = (k, v) => { const [, , , , st, u, m] = k, x = v*m; return (st*m >= 1 ? Math.round(x) : u === 'in' || u === 'oz' ? x.toFixed(x < 20 ? 1 : 0) : x.toFixed(st < .1 ? 2 : 1)) + (u && u !== '°' && u !== '%' ? ' ' : '') + u; };
   $('x-knobs').innerHTML = KNOBS.map((k, i) => `<div class="kn"><label for="kn${i}">${k[1]}</label><input id="kn${i}" type="range" min="${k[2]}" max="${k[3]}" step="${k[4]}"><output></output></div>`).join('');
   const rows = [...$('x-knobs').children]; let pend = 0;
@@ -40,7 +43,7 @@ function start() {
   function knobs() { rows.forEach((r, i) => { const v = app.spec[KNOBS[i][0]]; r.children[1].value = v; say(r.children[2], shown(KNOBS[i], v)); r.classList.toggle('hidden', KNOBS[i][0] === 'tailK' && app.spec.wingOnly && false); }); }
   $('x-stock').onclick = () => { app.spec = stock(app.spec.id); rebuild(); };
   $('x-dice').onclick = () => { const s = stock(app.spec.id); for (const [k,,a,b,st] of KNOBS) if (Math.random() < .7) s[k] = clamp(Math.round((s[k] + (Math.random()-.5)*(b-a)*.42)/st)*st, a, b); app.spec = s; rebuild(); };
-  $('x-share').onclick = async e => { const q = new URLSearchParams({ p:app.spec.id }); for (const k of changed()) q.set(k, +app.spec[k].toFixed(3)); const u = location.href.split('#')[0]+'#'+q; history.replaceState(null, '', '#'+q); let ok = true; try { await navigator.clipboard.writeText(u); } catch { ok = false; } say(e.target, ok ? 'Link copied' : 'The link is in the address bar'); setTimeout(() => say(e.target, 'Copy a link to this airplane'), 2500); };
+  $('x-share').onclick = async e => { const q = new URLSearchParams({ p:app.spec.id }); for (const k of changed()) q.set(k, +app.spec[k].toFixed(3)); if (skin) q.set('skin', skin); const u = location.href.split('#')[0]+'#'+q; history.replaceState(null, '', '#'+q); let ok = true; try { await navigator.clipboard.writeText(u); } catch { ok = false; } say(e.target, ok ? 'Link copied' : 'The link is in the address bar'); setTimeout(() => say(e.target, 'Copy a link to this airplane'), 2500); };
   $('x-loadwing').onclick = () => __labLoad({ camber:Math.round(app.spec.camber), campos:app.spec.pos, thick:Math.round(app.spec.thick) });
   $('x-loadplane').onclick = () => __labLoad({ w:Math.round(app.spec.mass*35.274), area:Math.round(app.M.area*1550), clmax:app.M.clmax.toFixed(2) });
   addEventListener('hashchange', () => { const s = fromHash(); if (s) { app.spec = s; rebuild(); } });
