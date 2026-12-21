@@ -1,11 +1,25 @@
 /* PAJAMASTAN AVIONICS // models.js  ORANGE PHONE EDIT v2
    Builds the 3D airplane from the same surfaces the solver flies. Control surfaces hinge for real. */
-import { surfaces, at } from './aero.js?v=2';
+import { surfaces, at } from './aero.js?v=3';
 const TAU = Math.PI*2;
 export function stripes(T, a, b, n = 8, w = .32) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 8; const g = c.getContext('2d'); g.fillStyle = a; g.fillRect(0,0,256,8); g.fillStyle = b;
   for (let i = 0; i < n; i++) g.fillRect((i+.5-w/2)*256/n, 0, w*256/n, 8);
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+/* ORANGE PHONE EDIT v3: the national wardrobe. name, colors, cloth */
+export const SKINS = [['Factory',null,''],['Flannel',['#f6e3cf','#c1272d','#1d2b45'],'plaid'],['Polka nap',['#fff6dd','#2a9d8f','#e4572e'],'dots'],['Starry onesie',['#dcecfa','#24508c','#f2a900'],'stars'],['Candy cane',['#ffffff','#d7263d','#2a7d5f'],'diag'],['Long johns',['#d9432f','#b32f20','#fff6dd'],'waffle'],['Hospital gown',['#e6f4f1','#5aa7a0','#3a86c8'],'tiny'],['Zebra',['#ffffff','#2a3242','#e4572e'],'zebra']];
+export function cloth(T, a, b, c, k) {
+  const cv = document.createElement('canvas'), W = cv.width = 256, H = cv.height = 128, g = cv.getContext('2d'); g.fillStyle = a; g.fillRect(0,0,W,H); g.fillStyle = b;
+  const dot = (x,y,r) => { g.beginPath(); g.arc(x,y,r,0,7); g.fill(); }, star = (x,y,r) => { g.beginPath(); for (let i = 0; i < 10; i++) { const q = i%2 ? r*.42 : r, n = i*Math.PI/5; g.lineTo(x+Math.sin(n)*q,y-Math.cos(n)*q); } g.fill(); };
+  if (k === 'plaid') { g.globalAlpha = .55; for (let x = 0; x < W; x += 64) g.fillRect(x,0,30,H); for (let y = 0; y < H; y += 64) g.fillRect(0,y,W,30); g.globalAlpha = .8; g.fillStyle = c; for (let x = 44; x < W; x += 64) g.fillRect(x,0,5,H); for (let y = 44; y < H; y += 64) g.fillRect(0,y,W,5); }
+  if (k === 'dots') for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) dot(16+i*64+(j%2)*32, 16+j*32, 11);
+  if (k === 'tiny') for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) dot(8+i*32+(j%2)*16, 8+j*16, 3.6);
+  if (k === 'stars') for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) { g.fillStyle = (i+j)%3 ? b : c; star(28+i*64+(j%2)*28, 22+j*42, (i+j)%2 ? 17 : 11); }
+  if (k === 'diag') for (let x = -128; x < W; x += 64) { g.beginPath(); g.moveTo(x,H); g.lineTo(x+30,H); g.lineTo(x+158,0); g.lineTo(x+128,0); g.fill(); }
+  if (k === 'waffle') { for (let x = 0; x < W; x += 16) g.fillRect(x,0,4,H); for (let y = 0; y < H; y += 16) g.fillRect(0,y,W,4); }
+  if (k === 'zebra') for (let i = 0; i < 8; i++) { g.beginPath(); for (let y = 0; y <= H; y += 8) g.lineTo(i*32+7*Math.sin(y*.0982+i)-(5+3*Math.sin(y*.0491*2+i*2)),y); for (let y = H; y >= 0; y -= 8) g.lineTo(i*32+12+7*Math.sin(y*.0982+i)+3*Math.cos(y*.0982+i),y); g.fill(); }
+  const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 function prof(f, x) {
   const { m, p, t } = f, yt = 5*t*(.2969*Math.sqrt(x)-.126*x-.3516*x*x+.2843*x*x*x-.1036*x*x*x*x);
@@ -47,7 +61,7 @@ function fuselage(T, M) {
 export function makeModel(T, M, ghost) {
   const sp = M.sp, G = new T.Group(), [base, alt, trim] = sp.paint, parts = { move:[], tip:[], spin:null };
   const mat = (o) => ghost || new T.MeshStandardMaterial({ roughness:.42, metalness:.03, side:T.DoubleSide, ...o });
-  const skin = mat({ map:stripes(T, base, alt, 5, .36) }), solid = mat({ color:trim }), plain = mat({ color:base }), dark = mat({ color:'#2a3242', roughness:.7 }), body = mat({ map:stripes(T, base, alt, 9, .1) });
+  const skin = mat({ map:sp.cloth ? cloth(T, base, alt, trim, sp.cloth) : stripes(T, base, alt, 5, .36) }), solid = mat({ color:trim }), plain = mat({ color:base }), dark = mat({ color:'#2a3242', roughness:.7 }), body = mat({ map:sp.cloth ? cloth(T, base, alt, trim, sp.cloth) : stripes(T, base, alt, 9, .1) });
   const add = (g, m, p = G) => { const o = new T.Mesh(g, m); o.castShadow = !ghost; o.receiveShadow = !ghost; p.add(o); return o; };
   for (const s of surfaces(sp)) for (const side of (s.both ? [-1,1] : [1])) {
     const cuts = [...new Set([0, ...s.ctrl.flatMap(c => [c[1], c[2]]), ...(s.id === 'wing' ? [.625] : []), 1])].sort((a,b) => a-b), hx = s.kind === 'wing' ? .76 : .62;
@@ -61,14 +75,14 @@ export function makeModel(T, M, ghost) {
         parts.move.push({ P, ax, w }); }
     }
   }
-  add(fuselage(T, M), sp.body === 'jet' || sp.body === 'round' ? body : plain);
+  add(fuselage(T, M), sp.cloth || sp.body === 'jet' || sp.body === 'round' ? body : plain);
   const L = sp.len, r = sp.r, B = (t, y, z = 0) => new T.Vector3(...M.toBody(t*L, y*r, z*r));
   /* canopy and the pilot, who came dressed for it */
   const ct = { box:.36, round:.42, glider:.2, jet:.27, pod:.4, canard:.32 }[sp.body], [hw, hh, hc] = hull(sp, ct), top = hc+hh;
   if (sp.body !== 'box') {
     const can = add(new T.SphereGeometry(1, 20, 12, 0, TAU, 0, Math.PI/2), ghost || new T.MeshPhysicalMaterial({ color:'#a9d6ea', transparent:true, opacity:.42, roughness:.08, metalness:0 })); can.position.set(M.xcg-ct*L, top-.016-M.ycg, 0); can.scale.set(r*2, r*.95, r*.62); can.castShadow = false;
     const pil = new T.Group(); pil.position.set(M.xcg-ct*L, top+.0-M.ycg, 0); G.add(pil); const q = r*.34;
-    add(new T.SphereGeometry(q, 14, 10), mat({ color:'#e9b98d' }), pil).position.y = q*.6; const cap = add(new T.ConeGeometry(q*.98, q*1.7, 14), mat({ map:stripes(T, '#ffffff', alt, 4, .5) }), pil); cap.position.set(-q*.45, q*1.65, 0); cap.rotation.z = .75; add(new T.SphereGeometry(q*.27, 8, 6), mat({ color:'#ffffff' }), pil).position.set(-q*1.15, q*2.2, 0); parts.pilot = pil;
+    add(new T.SphereGeometry(q, 14, 10), mat({ color:'#e9b98d' }), pil).position.y = q*.6; const cap = add(new T.ConeGeometry(q*.98, q*1.7, 14), mat({ map:stripes(T, '#ffffff', sp.cloth === 'waffle' ? '#d9432f' : alt, 4, .5) }), pil); cap.position.set(-q*.45, q*1.65, 0); cap.rotation.z = .75; add(new T.SphereGeometry(q*.27, 8, 6), mat({ color:'#ffffff' }), pil).position.set(-q*1.15, q*2.2, 0); parts.pilot = pil;
   } else { const win = add(new T.BoxGeometry(L*.17, r*.62, r*1.84), ghost || mat({ color:'#86bdd4', roughness:.12 })); win.position.copy(B(.37, .95)); }
   /* power */
   if (!sp.jet) {
